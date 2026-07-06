@@ -57,7 +57,7 @@
         <span class="text-secondary" style="font-weight: 600;">{{ auth()->user()->name ?? 'Guest' }}</span>
       </li>
       <li class="nav-item">
-        <a class="nav-link text-secondary" href="#"><i class="fas fa-user-circle fa-lg"></i></a>
+        <a class="nav-link text-secondary" href="{{ route('dashboard') }}"><i class="fas fa-user-circle fa-lg"></i></a>
       </li>
     </ul>
   </nav>

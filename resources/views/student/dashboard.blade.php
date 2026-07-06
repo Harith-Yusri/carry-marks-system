@@ -8,7 +8,7 @@
             <p class="page-subtitle">Overview of your current courses, progress, and the latest marks.</p>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-3 mt-md-0">
-            <a href="#" class="btn btn-outline-primary">Download Report</a>
+            <a href="{{ route('marks.report') }}" class="btn btn-outline-primary">Download Report</a>
             <a href="{{ route('my.mark') }}" class="btn btn-primary">Go to My Mark</a>
         </div>
     </div>
@@ -18,7 +18,7 @@
             <div class="card shadow-sm rounded-xl h-100" style="border-radius: 18px; border: none;">
                 <div class="card-body p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <span class="badge badge-pill" style="background: rgba(59, 130, 246, .12); color: #2563eb; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">9 Subjects</span>
+                        <span class="badge badge-pill" style="background: rgba(59, 130, 246, .12); color: #2563eb; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">{{ $subjectCount }} Subjects</span>
                         <i class="fas fa-book fa-2x text-primary"></i>
                     </div>
                     <h3 class="mb-1" style="color: #1e3a8a; font-weight: 700;">Active Courses</h3>
@@ -30,7 +30,7 @@
             <div class="card shadow-sm rounded-xl h-100" style="border-radius: 18px; border: none;">
                 <div class="card-body p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <span class="badge badge-pill" style="background: rgba(14, 165, 233, .12); color: #0284c7; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">12 Assessments</span>
+                        <span class="badge badge-pill" style="background: rgba(14, 165, 233, .12); color: #0284c7; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">{{ $assessmentCount }} Assessments</span>
                         <i class="fas fa-clipboard-list fa-2x text-info"></i>
                     </div>
                     <h3 class="mb-1" style="color: #1e3a8a; font-weight: 700;">Assessments</h3>
@@ -42,7 +42,7 @@
             <div class="card shadow-sm rounded-xl h-100" style="border-radius: 18px; border: none;">
                 <div class="card-body p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <span class="badge badge-pill" style="background: rgba(16, 185, 129, .12); color: #059669; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">70% Progress</span>
+                        <span class="badge badge-pill" style="background: rgba(16, 185, 129, .12); color: #059669; padding: 0.75rem 1rem; border-radius: 999px; font-weight: 600;">{{ $progress }}% Progress</span>
                         <i class="fas fa-chart-line fa-2x text-success"></i>
                     </div>
                     <h3 class="mb-1" style="color: #1e3a8a; font-weight: 700;">Semester Progress</h3>
@@ -75,30 +75,28 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @forelse($recentMarks as $index => $mark)
                         <tr>
-                            <td>1</td>
-                            <td>ITT593</td>
-                            <td>Quiz 1</td>
-                            <td>10%</td>
-                            <td><span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span></td>
-                            <td><strong>8.5 / 10</strong></td>
+                            <td>{{ $index + 1 }}</td>
+                            <td>{{ $mark->assessment->classGroup->course->code }}</td>
+                            <td>{{ $mark->assessment->name }}</td>
+                            <td>{{ $mark->assessment->weightage }}%</td>
+                            <td>
+                                @if($mark->status === 'graded')
+                                <span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span>
+                                @else
+                                <span class="badge badge-warning" style="background: #fef3c7; color: #b45309; border-radius: 12px;">Pending</span>
+                                @endif
+                            </td>
+                            <td>
+                                <strong>{{ $mark->status === 'graded' ? number_format($mark->marks_obtained, 1) : '--' }} / {{ number_format($mark->assessment->max_marks, 0) }}</strong>
+                            </td>
                         </tr>
+                        @empty
                         <tr>
-                            <td>2</td>
-                            <td>ITT626</td>
-                            <td>Test 1</td>
-                            <td>20%</td>
-                            <td><span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span></td>
-                            <td><strong>18.0 / 20</strong></td>
+                            <td colspan="6" class="text-center text-muted">No recent marks available.</td>
                         </tr>
-                        <tr>
-                            <td>3</td>
-                            <td>ITT550</td>
-                            <td>Project 1</td>
-                            <td>30%</td>
-                            <td><span class="badge badge-warning" style="background: #fef3c7; color: #b45309; border-radius: 12px;">Pending</span></td>
-                            <td><strong>-- / 30</strong></td>
-                        </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>

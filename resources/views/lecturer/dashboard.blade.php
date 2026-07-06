@@ -78,15 +78,14 @@
                 </div>
                 <div class="card-body">
                     <ul class="list-group list-group-flush">
+                        @forelse($ungradedAssessments as $assessment)
                         <li class="list-group-item d-flex justify-content-between align-items-center">
-                            ITT626 <span class="badge badge-danger badge-pill">Deadline 12/6/2026</span>
+                            {{ $assessment->classGroup->course->code }} - {{ $assessment->name }} ({{ $assessment->classGroup->class_code ?? $assessment->classGroup->id }})
+                            <span class="badge badge-danger badge-pill">{{ $assessment->weightage }}% Weightage</span>
                         </li>
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            ITT593 <span class="badge badge-danger badge-pill">Deadline 12/6/2026</span>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            CSC510 <span class="badge badge-danger badge-pill">Deadline 13/7/2026</span>
-                        </li>
+                        @empty
+                        <li class="list-group-item text-center text-muted">No ungraded assessments</li>
+                        @endforelse
                     </ul>
                 </div>
             </div>
@@ -99,15 +98,14 @@
                 </div>
                 <div class="card-body">
                     <ul class="list-group list-group-flush">
+                        @forelse($gradedAssessments as $assessment)
                         <li class="list-group-item d-flex justify-content-between align-items-center">
-                            ITT550 <span class="badge badge-success badge-pill">Done</span>
+                            {{ $assessment->classGroup->course->code }} - {{ $assessment->name }} ({{ $assessment->classGroup->class_code ?? $assessment->classGroup->id }})
+                            <span class="badge badge-success badge-pill">Done</span>
                         </li>
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            LCC500 <span class="badge badge-success badge-pill">Done</span>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            ICT602 <span class="badge badge-success badge-pill">Done</span>
-                        </li>
+                        @empty
+                        <li class="list-group-item text-center text-muted">No graded assessments</li>
+                        @endforelse
                     </ul>
                 </div>
             </div>

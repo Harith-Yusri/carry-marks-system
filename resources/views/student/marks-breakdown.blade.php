@@ -30,37 +30,83 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr>
-                            <td>1</td>
-                            <td>Task 1</td>
-                            <td>5%</td>
-                            <td><strong>5 / 5</strong></td>
-                            <td><span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span></td>
-                        </tr>
-                        <tr>
-                            <td>2</td>
-                            <td>Test 1</td>
-                            <td>20%</td>
-                            <td><strong>19 / 20</strong></td>
-                            <td><span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span></td>
-                        </tr>
-                        <tr>
-                            <td>3</td>
-                            <td>Test 2</td>
-                            <td>20%</td>
-                            <td><strong>19 / 20</strong></td>
-                            <td><span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span></td>
-                        </tr>
-                        <tr style="background: linear-gradient(135deg, rgba(16, 185, 129, .08) 0%, rgba(5, 150, 105, .08) 100%);">
-                            <td colspan="2" class="pl-4"><strong style="color: #047857; font-size: 1.05rem;">Total Carry Mark</strong></td>
-                            <td><strong style="color: #047857; font-size: 1.05rem;">45%</strong></td>
-                            <td colspan="2" class="text-right pr-4"><strong style="color: #047857; font-size: 1.1rem;">43 / 45 🎉</strong></td>
+                        @php
+                            $totalWeightage = 0;
+                            $totalCarryMark = 0;
+                            $gradedCount = 0;
+                            $pendingCount = 0;
+                        @endphp
+                        @forelse($assessments as $index => $assessment)
+                            @php
+                                $mark = $marks->get($assessment->id);
+                                $isGraded = $mark && $mark->status === 'graded';
+                                $totalWeightage += $assessment->weightage;
+
+                                if ($isGraded) {
+                                    $totalCarryMark += $assessment->max_marks > 0
+                                        ? ($mark->marks_obtained / $assessment->max_marks) * $assessment->weightage
+                                        : 0;
+                                    $gradedCount++;
+                                } else {
+                                    $pendingCount++;
+                                }
+                            @endphp
+                            <tr>
+                                <td>{{ $index + 1 }}</td>
+                                <td>{{ $assessment->name }}</td>
+                                <td>{{ $assessment->weightage }}%</td>
+                                <td>
+                                    <strong>{{ $isGraded ? number_format($mark->marks_obtained, 1) : '--' }} / {{ number_format($assessment->max_marks, 0) }}</strong>
+                                </td>
+                                <td>
+                                    @if($isGraded)
+                                    <span class="badge badge-success" style="background: #d1fae5; color: #047857; border-radius: 12px;">Graded</span>
+                                    @else
+                                    <span class="badge badge-warning" style="background: #fef3c7; color: #b45309; border-radius: 12px;">Pending</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">No assessments found for this course.</td>
+                            </tr>
+                        @endforelse
+                        @php
+                            $breakdownPercent = $totalWeightage > 0 ? round(($totalCarryMark / $totalWeightage) * 100, 1) : 0;
+                            $breakdownColor = $breakdownPercent >= 80 ? '#047857' : ($breakdownPercent >= 50 ? '#b45309' : '#dc2626');
+                            $breakdownBackground = $breakdownPercent >= 80
+                                ? 'linear-gradient(135deg, rgba(16, 185, 129, .08) 0%, rgba(5, 150, 105, .08) 100%)'
+                                : ($breakdownPercent >= 50
+                                    ? 'linear-gradient(135deg, rgba(245, 158, 11, .12) 0%, rgba(217, 119, 6, .10) 100%)'
+                                    : 'linear-gradient(135deg, rgba(239, 68, 68, .10) 0%, rgba(220, 38, 38, .08) 100%)');
+                        @endphp
+                        <tr style="background: {{ $breakdownBackground }};">
+                            <td colspan="2" class="pl-4"><strong style="color: {{ $breakdownColor }}; font-size: 1.05rem;">Total Carry Mark</strong></td>
+                            <td><strong style="color: {{ $breakdownColor }}; font-size: 1.05rem;">{{ number_format($totalWeightage, 0) }}%</strong></td>
+                            <td colspan="2" class="text-right pr-4"><strong style="color: {{ $breakdownColor }}; font-size: 1.1rem;">{{ number_format($totalCarryMark, 1) }}% / {{ number_format($totalWeightage, 0) }}%</strong></td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
+
+    @php
+        $percent = $totalWeightage > 0 ? round(($totalCarryMark / $totalWeightage) * 100, 1) : 0;
+        if ($percent >= 80) {
+            $summaryColor = '#059669';
+            $summaryBarClass = 'bg-success';
+            $summaryMessage = "Excellent performance! You're on track for a great result.";
+        } elseif ($percent >= 50) {
+            $summaryColor = '#b45309';
+            $summaryBarClass = 'bg-warning';
+            $summaryMessage = 'Good job. Keep going and you can push this higher.';
+        } else {
+            $summaryColor = '#dc2626';
+            $summaryBarClass = 'bg-danger';
+            $summaryMessage = 'This mark is still low. Focus on the pending or weaker assessments.';
+        }
+    @endphp
 
     <div class="row mt-4">
         <div class="col-md-6 mb-4">
@@ -70,25 +116,25 @@
                     <div class="mb-3">
                         <div class="d-flex justify-content-between mb-2 text-secondary">
                             <span>Course Code</span>
-                            <strong>{{ $course['code'] }}</strong>
+                            <strong>{{ $course->code }}</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-2 text-secondary">
                             <span>Class</span>
-                            <strong>RCDCS2515A</strong>
+                            <strong>{{ $assessments->first()?->classGroup->class_code ?? $assessments->first()?->classGroup->id ?? 'N/A' }}</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-2 text-secondary">
                             <span>Current Total</span>
-                            <strong style="color: #059669; font-weight: 700;">43 / 45</strong>
+                            <strong style="color: {{ $summaryColor }}; font-weight: 700;">{{ number_format($totalCarryMark, 1) }}% / {{ number_format($totalWeightage, 0) }}%</strong>
                         </div>
                         <div class="d-flex justify-content-between mb-0 text-secondary">
                             <span>Percentage</span>
-                            <strong style="color: #059669; font-weight: 700;">95.6%</strong>
+                            <strong style="color: {{ $summaryColor }}; font-weight: 700;">{{ $percent }}%</strong>
                         </div>
                     </div>
                     <div class="progress" style="height: 12px; border-radius: 999px;">
-                        <div class="progress-bar bg-success" role="progressbar" style="width: 95%; border-radius: 999px;"></div>
+                        <div class="progress-bar {{ $summaryBarClass }}" role="progressbar" style="width: {{ $percent }}%; border-radius: 999px;"></div>
                     </div>
-                    <p class="mt-3 mb-0 text-muted text-sm">Excellent performance! You're on track for a great result.</p>
+                    <p class="mt-3 mb-0 text-muted text-sm">{{ $summaryMessage }}</p>
                 </div>
             </div>
         </div>
@@ -100,17 +146,24 @@
                     <div class="mb-4">
                         <div class="d-flex justify-content-between mb-2">
                             <span class="text-secondary">Graded</span>
-                            <span class="badge badge-success" style="background: #d1fae5; color: #047857; font-weight: 600;">3 / 3</span>
+                            <span class="badge badge-success" style="background: #d1fae5; color: #047857; font-weight: 600;">{{ $gradedCount }} / {{ $assessments->count() }}</span>
                         </div>
                         <div class="d-flex justify-content-between">
                             <span class="text-secondary">Pending</span>
-                            <span class="badge badge-warning" style="background: #fef3c7; color: #b45309; font-weight: 600;">0 / 3</span>
+                            <span class="badge badge-warning" style="background: #fef3c7; color: #b45309; font-weight: 600;">{{ $pendingCount }} / {{ $assessments->count() }}</span>
                         </div>
                     </div>
+                    @if($pendingCount === 0 && $assessments->count() > 0)
                     <div class="alert alert-success" style="border-radius: 12px; border: 1px solid #d1fae5; background: #f0fdf4; color: #047857; margin-bottom: 0;">
                         <i class="fas fa-check-circle mr-2"></i>
                         All assessments have been graded and submitted.
                     </div>
+                    @else
+                    <div class="alert alert-warning" style="border-radius: 12px; border: 1px solid #fef3c7; background: #fffbeb; color: #b45309; margin-bottom: 0;">
+                        <i class="fas fa-clock mr-2"></i>
+                        Some assessments are pending or ungraded.
+                    </div>
+                    @endif
                 </div>
             </div>
         </div>

@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\ClassGroup;
+use App\Models\Course;
+use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class StudentEnrollmentSeeder extends Seeder
 {
@@ -12,20 +14,52 @@ class StudentEnrollmentSeeder extends Seeder
      */
     public function run(): void
     {
-        // Enroll students in classes
-        // Digital Forensics - Class A (ID 1)
-        ClassGroup::find(1)->students()->attach([4, 5, 6]);
+        $students = User::query()
+            ->where('role', 'Student')
+            ->orderBy('id')
+            ->get();
 
-        // Digital Forensics - Class B (ID 2)
-        ClassGroup::find(2)->students()->attach([7, 8]);
+        $courses = Course::query()
+            ->with(['classGroups' => fn ($query) => $query->orderBy('id')])
+            ->orderBy('id')
+            ->get();
 
-        // Back-end Technology - Class A (ID 3)
-        ClassGroup::find(3)->students()->attach([4, 5]);
+        if ($students->isEmpty() || $courses->isEmpty()) {
+            return;
+        }
 
-        // Back-end Technology - Class B (ID 4)
-        ClassGroup::find(4)->students()->attach([6, 7, 8]);
+        DB::table('class_group_student')->delete();
 
-        // Network Design - Class A (ID 5)
-        ClassGroup::find(5)->students()->attach([4, 5, 6, 7, 8]);
+        $subjectsPerStudent = min(7, $courses->count());
+        $classCounts = [];
+
+        foreach ($courses as $course) {
+            foreach ($course->classGroups as $classGroup) {
+                $classCounts[$classGroup->id] = 0;
+            }
+        }
+
+        foreach ($students as $studentIndex => $student) {
+            for ($offset = 0; $offset < $subjectsPerStudent; $offset++) {
+                $course = $courses[($studentIndex + $offset) % $courses->count()];
+                $classGroups = $course->classGroups;
+
+                if ($classGroups->isEmpty()) {
+                    continue;
+                }
+
+                $classGroup = $classGroups
+                    ->filter(fn ($group) => $classCounts[$group->id] < $group->capacity)
+                    ->sortBy(fn ($group) => $classCounts[$group->id])
+                    ->first();
+
+                if (! $classGroup) {
+                    continue;
+                }
+
+                $classGroup->students()->attach($student->id);
+                $classCounts[$classGroup->id]++;
+            }
+        }
     }
 }

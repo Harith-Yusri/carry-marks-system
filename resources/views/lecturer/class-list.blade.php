@@ -34,7 +34,7 @@
                                 <td>{{ $class['id'] }}</td>
                                 <td><i class="fas fa-user-graduate text-primary"></i> {{ $class['students'] }} Students</td>
                                 <td>
-                                    <a href="{{ route('grade.class', ['course' => $course['code'], 'classId' => $class['id']]) }}" class="btn btn-sm btn-primary">Grade</a>
+                                    <a href="{{ route('grade.class', ['course' => $course['code'], 'classId' => $class['real_id']]) }}" class="btn btn-sm btn-primary">Grade</a>
                                 </td>
                             </tr>
                         @empty

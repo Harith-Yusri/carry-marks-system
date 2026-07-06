@@ -3,125 +3,289 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\Course;
+use App\Models\ClassGroup;
+use App\Models\Assessment;
+use App\Models\User;
+use App\Models\Mark;
+use Illuminate\Support\MessageBag;
 
 class GradeController extends Controller
 {
-    private function courseData(): array
-    {
-        return [
-            [
-                'title' => 'Digital Forensics',
-                'code' => 'ITT593',
-                'subtitle' => 'Cybercrime Investigation',
-                'registered_classes' => 3,
-                'class_list' => 'RCDCS2515A, B, C',
-                'students' => 75,
-                'color' => '#3b82f6',
-                'classes' => [
-                    ['id' => 'RCDCS2515A', 'students' => 75],
-                    ['id' => 'RCDCS2515B', 'students' => 72],
-                    ['id' => 'RCDCS2515C', 'students' => 78],
-                ],
-            ],
-            [
-                'title' => 'Back-end Technology',
-                'code' => 'ITT626',
-                'subtitle' => 'Server-side and Databases',
-                'registered_classes' => 2,
-                'class_list' => 'RCDCS2515B, C',
-                'students' => 50,
-                'color' => '#0ea5e9',
-                'classes' => [
-                    ['id' => 'RCDCS2515B', 'students' => 50],
-                    ['id' => 'RCDCS2515C', 'students' => 48],
-                ],
-            ],
-            [
-                'title' => 'Network Design and Management',
-                'code' => 'ITT550',
-                'subtitle' => 'Complex Network Principles',
-                'registered_classes' => 1,
-                'class_list' => 'RCDCS2515A',
-                'students' => 30,
-                'color' => '#14b8a6',
-                'classes' => [
-                    ['id' => 'RCDCS2515A', 'students' => 30],
-                ],
-            ],
-        ];
-    }
-
     public function index(Request $request)
     {
-        $courses = $this->courseData();
+        $lecturerId = auth()->id();
         $query = $request->query('query', '');
 
+        // Fetch courses for the lecturer
+        $coursesQuery = Course::where('lecturer_id', $lecturerId)
+            ->with(['classGroups.students']);
+
         if ($query !== '') {
-            $courses = array_filter($courses, function ($course) use ($query) {
-                return str_contains(strtolower($course['title']), strtolower($query))
-                    || str_contains(strtolower($course['code']), strtolower($query));
+            $coursesQuery->where(function($q) use ($query) {
+                $q->where('name', 'like', '%' . $query . '%')
+                  ->orWhere('code', 'like', '%' . $query . '%');
             });
         }
 
+        $coursesDB = $coursesQuery->get();
+
+        $courses = $coursesDB->map(function ($course) {
+            $registeredClasses = $course->classGroups->count();
+            $studentsCount = $course->classGroups->sum(fn($cg) => $cg->students->count());
+            $classList = $course->classGroups->pluck('class_code')->implode(', ');
+
+            return [
+                'id' => $course->id,
+                'title' => $course->name,
+                'code' => $course->code,
+                'subtitle' => $course->description ?? 'Course Description',
+                'registered_classes' => $registeredClasses,
+                'class_list' => $classList ?: 'No classes',
+                'students' => $studentsCount,
+                'color' => '#' . substr(md5($course->code), 0, 6),
+            ];
+        });
+
         return view('lecturer.grades', [
-            'courses' => array_values($courses),
+            'courses' => $courses,
             'query' => $query,
         ]);
     }
 
-    public function classes(Request $request, string $course)
+    public function classes(Request $request, string $courseCode)
     {
-        $courseData = collect($this->courseData())->firstWhere('code', $course);
-
-        if (! $courseData) {
-            abort(404);
-        }
+        $lecturerId = auth()->id();
+        
+        $course = Course::where('code', $courseCode)
+            ->where('lecturer_id', $lecturerId)
+            ->with(['classGroups.students'])
+            ->firstOrFail();
 
         $query = $request->query('query', '');
-        $classes = $courseData['classes'];
+        
+        $classGroups = $course->classGroups;
 
         if ($query !== '') {
-            $classes = array_filter($classes, function ($item) use ($query) {
-                return str_contains(strtolower($item['id']), strtolower($query));
+            $classGroups = $classGroups->filter(function ($item) use ($query) {
+                return str_contains(strtolower($item->class_code ?? $item->id), strtolower($query));
             });
         }
+
+        $classes = $classGroups->map(function ($cg) {
+            return [
+                'id' => $cg->class_code ?? $cg->id,
+                'real_id' => $cg->id,
+                'students' => $cg->students->count(),
+            ];
+        });
+
+        $courseData = [
+            'title' => $course->name,
+            'code' => $course->code,
+        ];
 
         return view('lecturer.class-list', [
             'course' => $courseData,
-            'classes' => array_values($classes),
+            'classes' => array_values($classes->toArray()),
             'query' => $query,
         ]);
     }
 
-    public function gradeClass(string $course, string $classId)
+    public function gradeClass(string $courseCode, string $classId)
     {
-        $courseData = collect($this->courseData())->firstWhere('code', $course);
+        $lecturerId = auth()->id();
+        
+        $course = Course::where('code', $courseCode)
+            ->where('lecturer_id', $lecturerId)
+            ->firstOrFail();
 
-        if (! $courseData) {
-            abort(404);
-        }
+        // classId could be the actual ID or class_code
+        $classGroup = ClassGroup::where('course_id', $course->id)
+            ->where(function($q) use ($classId) {
+                $q->where('id', $classId)->orWhere('class_code', $classId);
+            })->firstOrFail();
 
-        $class = collect($courseData['classes'])->firstWhere('id', $classId);
+        $assessments = Assessment::where('class_group_id', $classGroup->id)->get();
+        
+        // Fetch all students in this class group
+        $studentsDB = $classGroup->students()->with(['marks' => function($q) use ($assessments) {
+            $q->whereIn('assessment_id', $assessments->pluck('id'));
+        }])->get();
 
-        if (! $class) {
-            abort(404);
-        }
+        $students = $studentsDB->map(function($student) use ($assessments) {
+            $studentData = [
+                'db_id' => $student->id,          // real DB id for form field names
+                'id'    => $student->id_number,   // student number for display
+                'name'  => $student->name,
+            ];
+            
+            // Map marks by assessment id
+            $marksByAssoc = $student->marks->keyBy('assessment_id');
+            foreach ($assessments as $assessment) {
+                $studentData['assessment_' . $assessment->id] = $marksByAssoc->get($assessment->id)?->marks_obtained;
+            }
+            
+            return $studentData;
+        });
 
-        $students = [
-            ['id' => '2025136501', 'name' => 'Ahmad Ali', 'quiz' => 5, 'midterm1' => 19, 'midterm2' => 19],
-            ['id' => '2025137801', 'name' => 'Sarah Ahmad', 'quiz' => 3, 'midterm1' => 15, 'midterm2' => 17],
-            ['id' => '2025187432', 'name' => 'Ahrah Nad', 'quiz' => 6, 'midterm1' => null, 'midterm2' => 20],
+        $courseData = [
+            'title' => $course->name,
+            'code' => $course->code,
+        ];
+        
+        $classData = [
+            'id' => $classGroup->class_code ?? $classGroup->id,
+            'real_id' => $classGroup->id,
         ];
 
         return view('lecturer.grade-entry', [
             'course' => $courseData,
-            'class' => $class,
+            'class' => $classData,
             'students' => $students,
+            'assessments' => $assessments,
         ]);
     }
 
-    public function assessment()
+    public function saveMarks(Request $request, string $courseCode, string $classId)
     {
-        return view('lecturer.assessment');
+        $lecturerId = auth()->id();
+
+        $course = Course::where('code', $courseCode)
+            ->where('lecturer_id', $lecturerId)
+            ->firstOrFail();
+
+        $classGroup = ClassGroup::where('course_id', $course->id)
+            ->where(function($q) use ($classId) {
+                $q->where('id', $classId)->orWhere('class_code', $classId);
+            })->firstOrFail();
+
+        $assessments = Assessment::where('class_group_id', $classGroup->id)->get();
+        $studentIds = $classGroup->students()->pluck('users.id')->map(fn ($id) => (int) $id);
+        $studentIdSet = $studentIds->flip();
+        $assessmentById = $assessments->keyBy('id');
+
+        // marks[student_id][assessment_id] = value
+        $marksInput = $request->input('marks', []);
+        $errors = new MessageBag();
+        $validatedMarks = [];
+
+        foreach ($marksInput as $studentId => $studentMarks) {
+            $studentId = (int) $studentId;
+
+            if (! $studentIdSet->has($studentId) || ! is_array($studentMarks)) {
+                continue;
+            }
+
+            foreach ($studentMarks as $assessmentId => $value) {
+                $assessmentId = (int) $assessmentId;
+                $assessment = $assessmentById->get($assessmentId);
+
+                if (! $assessment) {
+                    continue;
+                }
+
+                if ($value !== null && $value !== '') {
+                    if (! is_numeric($value)) {
+                        $errors->add('marks', 'Marks must be numeric.');
+                        continue;
+                    }
+
+                    if ((float) $value < 0 || (float) $value > (float) $assessment->max_marks) {
+                        $errors->add('marks', "Marks for {$assessment->name} must be between 0 and {$assessment->max_marks}.");
+                        continue;
+                    }
+                }
+
+                $validatedMarks[] = [
+                    'student_id' => $studentId,
+                    'assessment_id' => $assessment->id,
+                    'value' => $value,
+                ];
+            }
+        }
+
+        if ($errors->isNotEmpty()) {
+            return redirect()
+                ->route('grade.class', ['course' => $courseCode, 'classId' => $classGroup->id])
+                ->withErrors($errors);
+        }
+
+        foreach ($validatedMarks as $markData) {
+            $value = $markData['value'];
+
+            Mark::updateOrCreate(
+                ['assessment_id' => $markData['assessment_id'], 'student_id' => $markData['student_id']],
+                [
+                    'marks_obtained' => ($value !== null && $value !== '') ? $value : null,
+                    'status' => ($value !== null && $value !== '') ? 'graded' : 'pending',
+                ]
+            );
+        }
+
+        return redirect()
+            ->route('grade.class', ['course' => $courseCode, 'classId' => $classGroup->id])
+            ->with('success', 'Marks saved successfully.');
+    }
+
+    public function exportReport(Request $request, string $courseCode, string $classId)
+    {
+        $lecturerId = auth()->id();
+        
+        $course = Course::where('code', $courseCode)
+            ->where('lecturer_id', $lecturerId)
+            ->firstOrFail();
+
+        $classGroup = ClassGroup::where('course_id', $course->id)
+            ->where(function($q) use ($classId) {
+                $q->where('id', $classId)->orWhere('class_code', $classId);
+            })->firstOrFail();
+
+        $assessments = Assessment::where('class_group_id', $classGroup->id)->get();
+        
+        $studentsDB = $classGroup->students()->with(['marks' => function($q) use ($assessments) {
+            $q->whereIn('assessment_id', $assessments->pluck('id'));
+        }])->get();
+
+        $filename = "grade_report_{$course->code}_" . ($classGroup->class_code ?? $classGroup->id) . ".csv";
+
+        return response()->streamDownload(function () use ($studentsDB, $assessments) {
+            $output = fopen('php://output', 'w');
+            
+            $totalMaxMarks = $assessments->sum('max_marks');
+            
+            // Header Row
+            $headers = ['Student ID', 'Name'];
+            foreach ($assessments as $assessment) {
+                $headers[] = $assessment->name . ' (' . $assessment->max_marks . ')';
+            }
+            $headers[] = 'Total (' . $totalMaxMarks . ')';
+            fputcsv($output, $headers);
+
+            // Data Rows
+            foreach ($studentsDB as $student) {
+                $row = [
+                    $student->id_number,
+                    $student->name,
+                ];
+                
+                $studentTotal = 0;
+                $marksByAssoc = $student->marks->keyBy('assessment_id');
+                foreach ($assessments as $assessment) {
+                    $mark = $marksByAssoc->get($assessment->id);
+                    if ($mark) {
+                        $row[] = $mark->marks_obtained;
+                        $studentTotal += $mark->marks_obtained;
+                    } else {
+                        $row[] = '';
+                    }
+                }
+                $row[] = $studentTotal;
+                
+                fputcsv($output, $row);
+            }
+            
+            fclose($output);
+        }, $filename, ['Content-Type' => 'text/csv']);
     }
 }

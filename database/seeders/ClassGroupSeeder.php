@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\Course;
 use App\Models\ClassGroup;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class ClassGroupSeeder extends Seeder
 {
@@ -12,37 +14,39 @@ class ClassGroupSeeder extends Seeder
      */
     public function run(): void
     {
-        // Classes for Digital Forensics (ITT593)
-        ClassGroup::create([
-            'course_id' => 1,
-            'class_code' => 'RCDCS2515A',
-            'capacity' => 30,
-        ]);
+        $courses = Course::all();
 
-        ClassGroup::create([
-            'course_id' => 1,
-            'class_code' => 'RCDCS2515B',
-            'capacity' => 30,
-        ]);
+        $sections = ['A', 'B', 'C'];
 
-        // Classes for Back-end Technology (ITT626)
-        ClassGroup::create([
-            'course_id' => 2,
-            'class_code' => 'RCDCS2622A',
-            'capacity' => 25,
-        ]);
+        foreach ($courses as $course) {
+            $classCodes = collect($sections)
+                ->map(fn ($section) => $course->code . '-' . $section)
+                ->all();
 
-        ClassGroup::create([
-            'course_id' => 2,
-            'class_code' => 'RCDCS2622B',
-            'capacity' => 25,
-        ]);
+            $extraClassGroupIds = ClassGroup::query()
+                ->where('course_id', $course->id)
+                ->whereNotIn('class_code', $classCodes)
+                ->pluck('id');
 
-        // Classes for Network Design (ITT550)
-        ClassGroup::create([
-            'course_id' => 3,
-            'class_code' => 'RCDCS2550A',
-            'capacity' => 20,
-        ]);
+            if ($extraClassGroupIds->isNotEmpty()) {
+                $extraAssessmentIds = DB::table('assessments')
+                    ->whereIn('class_group_id', $extraClassGroupIds)
+                    ->pluck('id');
+
+                DB::table('marks')->whereIn('assessment_id', $extraAssessmentIds)->delete();
+                DB::table('class_group_student')->whereIn('class_group_id', $extraClassGroupIds)->delete();
+                DB::table('assessments')->whereIn('id', $extraAssessmentIds)->delete();
+                ClassGroup::query()->whereIn('id', $extraClassGroupIds)->delete();
+            }
+
+            foreach ($sections as $section) {
+                ClassGroup::updateOrCreate([
+                    'course_id' => $course->id,
+                    'class_code' => $course->code . '-' . $section,
+                ], [
+                    'capacity' => 30,
+                ]);
+            }
+        }
     }
 }

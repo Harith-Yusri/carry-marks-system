@@ -2,9 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Models\Mark;
 use App\Models\Assessment;
+use App\Models\Mark;
+use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class MarkSeeder extends Seeder
 {
@@ -13,117 +15,86 @@ class MarkSeeder extends Seeder
      */
     public function run(): void
     {
-        // Sample marks data
-        $marksData = [
-            // Student 4 (Muhammad Ali) - Digital Forensics Class A
-            [
-                'assessment_id' => 1, // Task 1
-                'student_id' => 4,
-                'marks_obtained' => 5,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 2, // Test 1
-                'student_id' => 4,
-                'marks_obtained' => 19,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 3, // Test 2
-                'student_id' => 4,
-                'marks_obtained' => 19,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 4, // Project 1
-                'student_id' => 4,
-                'marks_obtained' => null,
-                'status' => 'pending',
-            ],
-            [
-                'assessment_id' => 5, // Final Exam
-                'student_id' => 4,
-                'marks_obtained' => null,
-                'status' => 'pending',
-            ],
+        // For every assessment, create marks for all enrolled students in its class group.
+        // We will make some courses fully graded and some fully pending.
+        DB::table('marks')->delete();
 
-            // Student 5 (Nur Aisyah) - Digital Forensics Class A
-            [
-                'assessment_id' => 1, // Task 1
-                'student_id' => 5,
-                'marks_obtained' => 4.5,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 2, // Test 1
-                'student_id' => 5,
-                'marks_obtained' => 18,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 3, // Test 2
-                'student_id' => 5,
-                'marks_obtained' => 17.5,
-                'status' => 'graded',
-            ],
+        $assessments = Assessment::with('classGroup.course')->get();
+        $studentCourseTiers = User::query()
+            ->where('role', 'Student')
+            ->with(['classGroups' => fn ($query) => $query->select('class_groups.id', 'course_id')->orderBy('course_id')])
+            ->get()
+            ->mapWithKeys(function ($student) {
+                $courseIds = $student->classGroups
+                    ->pluck('course_id')
+                    ->unique()
+                    ->values();
 
-            // Student 6 (Raj Kumar) - Digital Forensics Class B
-            [
-                'assessment_id' => 6, // Task 1
-                'student_id' => 6,
-                'marks_obtained' => 5,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 7, // Quiz 1
-                'student_id' => 6,
-                'marks_obtained' => 9,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 8, // Test 1
-                'student_id' => 6,
-                'marks_obtained' => 20,
-                'status' => 'graded',
-            ],
+                return [
+                    $student->id => [
+                        $courseIds->get(0) => 'high',
+                        $courseIds->get(1) => 'medium',
+                        $courseIds->get(2) => 'low',
+                    ],
+                ];
+            });
 
-            // Student 7 (Chen Wei) - Back-end Technology
-            [
-                'assessment_id' => 9, // Assignment 1
-                'student_id' => 7,
-                'marks_obtained' => 14,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 10, // Midterm Test
-                'student_id' => 7,
-                'marks_obtained' => 24,
-                'status' => 'graded',
-            ],
+        foreach ($assessments as $assessment) {
+            $course = $assessment->classGroup ? $assessment->classGroup->course : null;
+            if (!$course) continue;
 
-            // Student 8 (Fatimah Zahrah) - Network Design
-            [
-                'assessment_id' => 12, // Lab Activity 1
-                'student_id' => 8,
-                'marks_obtained' => 20,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 13, // Lab Activity 2
-                'student_id' => 8,
-                'marks_obtained' => 19,
-                'status' => 'graded',
-            ],
-            [
-                'assessment_id' => 14, // Quiz
-                'student_id' => 8,
-                'marks_obtained' => null,
-                'status' => 'pending',
-            ],
-        ];
+            $students = $assessment->classGroup
+                ? $assessment->classGroup->students()->get()
+                : collect();
 
-        foreach ($marksData as $mark) {
-            Mark::create($mark);
+            foreach ($students as $student) {
+                $max = (int) $assessment->max_marks;
+
+                // Deterministic pseudo randomness based on ids
+                $seed = (int) (($assessment->id * 1000) + $student->id);
+                $tier = $studentCourseTiers[$student->id][$course->id] ?? 'normal';
+
+                // Make course_id modulo 3 determine grading status:
+                // 0 => All Pending
+                // 1 => All Graded
+                // 2 => Mix
+                $remainder = $course->id % 3;
+
+                if (in_array($tier, ['high', 'medium', 'low'], true)) {
+                    $status = 'graded';
+                } elseif ($remainder === 0) {
+                    $status = 'pending';
+                } elseif ($remainder === 1) {
+                    $status = 'graded';
+                } else {
+                    $status = ($seed % 100 < 25) ? 'pending' : 'graded';
+                }
+
+                $marksObtained = null;
+
+                if ($status === 'graded') {
+                    $assessmentAdjustment = (($assessment->id * 13 + $student->id) % 11) - 5;
+                    $basePercent = match ($tier) {
+                        'high' => 88 + (($student->id + $course->id) % 8),
+                        'medium' => 67 + (($student->id + $course->id) % 10),
+                        'low' => 38 + (($student->id + $course->id) % 9),
+                        default => 58 + (($student->id * 7 + $course->id * 11) % 30),
+                    };
+                    $scorePercent = max(30, min(98, $basePercent + $assessmentAdjustment));
+                    $marksObtained = round(($scorePercent / 100) * $max, 2);
+                }
+
+                Mark::updateOrCreate(
+                    [
+                        'assessment_id' => $assessment->id,
+                        'student_id' => $student->id,
+                    ],
+                    [
+                        'marks_obtained' => $marksObtained,
+                        'status' => $status,
+                    ]
+                );
+            }
         }
     }
 }

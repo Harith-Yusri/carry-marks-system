@@ -44,7 +44,7 @@
     </div>
 
     <div class="mt-3">
-        <a href="#" class="btn btn-secondary">Back</a>
+        <a href="{{ route('dashboard') }}" class="btn btn-secondary">Back</a>
     </div>
 </div>
 @endsection

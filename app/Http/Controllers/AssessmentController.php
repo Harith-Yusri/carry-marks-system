@@ -3,106 +3,108 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\Assessment;
+use App\Models\Course;
+use App\Models\ClassGroup;
 
 class AssessmentController extends Controller
 {
     /**
-     * Display the assessment management page
+     * Display the assessment management page with real DB data.
      */
     public function index()
     {
-        // Mock data for assessments
-        $assessments = [
-            [
-                'id' => 1,
-                'course_id' => 'ITT593',
-                'class_id' => 'RCDCS2515B',
-                'task_name' => 'Test 1',
-                'type' => 'Test',
-                'max_marks' => 50,
-                'weightage' => 20,
-                'deadline' => '2026-06-12',
-                'status' => 'Required'
-            ],
-            [
-                'id' => 2,
-                'course_id' => 'ITT626',
-                'class_id' => 'RCDCS2515A',
-                'task_name' => 'Test 1',
-                'type' => 'Test',
-                'max_marks' => 50,
-                'weightage' => 20,
-                'deadline' => '2026-06-12',
-                'status' => 'Required'
-            ],
-            [
-                'id' => 3,
-                'course_id' => 'ITT550',
-                'class_id' => 'RCDCS2555A',
-                'task_name' => 'Task 1',
-                'type' => 'Assignment',
-                'max_marks' => 100,
-                'weightage' => 15,
-                'deadline' => '2026-06-20',
-                'status' => 'Optional'
-            ]
-        ];
+        $lecturerId = auth()->id();
 
-        return view('lecturer.assessment', ['assessments' => $assessments]);
+        // Load all assessments belonging to this lecturer's class groups
+        $assessments = Assessment::with(['classGroup.course'])
+            ->whereHas('classGroup.course', function ($q) use ($lecturerId) {
+                $q->where('lecturer_id', $lecturerId);
+            })
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        // Load courses + their class groups for the create modal dropdowns
+        $courses = Course::where('lecturer_id', $lecturerId)
+            ->with('classGroups')
+            ->get();
+
+        return view('lecturer.assessment', compact('assessments', 'courses'));
     }
 
     /**
-     * Store a newly created assessment
+     * Store a newly created assessment in the DB.
      */
     public function store(Request $request)
     {
+        $lecturerId = auth()->id();
+
         $validated = $request->validate([
-            'course_id' => 'required|string',
-            'class_id' => 'required|string',
-            'task_name' => 'required|string|max:255',
-            'max_marks' => 'required|numeric|min:1',
-            'weightage' => 'required|numeric|min:0|max:100',
-            'deadline' => 'required|date',
+            'class_group_id' => 'required|integer|exists:class_groups,id',
+            'name'           => 'required|string|max:255',
+            'type'           => 'required|string|in:Test,Quiz,Assignment,Project',
+            'max_marks'      => 'required|numeric|min:1',
+            'weightage'      => 'required|numeric|min:0|max:100',
         ]);
 
-        // In a real app, save to database
-        // Assessment::create($validated);
+        // Ensure the class group belongs to this lecturer
+        $classGroup = ClassGroup::whereHas('course', function ($q) use ($lecturerId) {
+            $q->where('lecturer_id', $lecturerId);
+        })->findOrFail($validated['class_group_id']);
 
-        return redirect()->route('assessment')->with('success', 'Assessment created successfully');
+        Assessment::create([
+            'class_group_id' => $classGroup->id,
+            'name'           => $validated['name'],
+            'type'           => $validated['type'],
+            'max_marks'      => $validated['max_marks'],
+            'weightage'      => $validated['weightage'],
+        ]);
+
+        return redirect()->route('assessment')->with('success', 'Assessment created successfully.');
     }
 
     /**
-     * Update the specified assessment
+     * Update the specified assessment.
      */
     public function update(Request $request)
     {
+        $lecturerId = auth()->id();
+
         $validated = $request->validate([
-            'assessment_id' => 'required|integer',
-            'task_name' => 'required|string|max:255',
-            'type' => 'required|string',
-            'max_marks' => 'required|numeric|min:1',
-            'weightage' => 'required|numeric|min:0|max:100',
-            'deadline' => 'required|date',
-            'description' => 'nullable|string',
+            'assessment_id' => 'required|integer|exists:assessments,id',
+            'name'          => 'required|string|max:255',
+            'type'          => 'required|string|in:Test,Quiz,Assignment,Project',
+            'max_marks'     => 'required|numeric|min:1',
+            'weightage'     => 'required|numeric|min:0|max:100',
         ]);
 
-        // In a real app, update in database
-        // $assessment = Assessment::findOrFail($validated['assessment_id']);
-        // $assessment->update($validated);
+        $assessment = Assessment::whereHas('classGroup.course', function ($q) use ($lecturerId) {
+            $q->where('lecturer_id', $lecturerId);
+        })->findOrFail($validated['assessment_id']);
 
-        return redirect()->route('assessment')->with('success', 'Assessment updated successfully');
+        $assessment->update([
+            'name'      => $validated['name'],
+            'type'      => $validated['type'],
+            'max_marks' => $validated['max_marks'],
+            'weightage' => $validated['weightage'],
+        ]);
+
+        return redirect()->route('assessment')->with('success', 'Assessment updated successfully.');
     }
 
     /**
-     * Delete the specified assessment
+     * Delete the specified assessment.
      */
     public function destroy(Request $request)
     {
-        $assessmentId = $request->input('assessment_id');
+        $lecturerId = auth()->id();
 
-        // In a real app, delete from database
-        // Assessment::findOrFail($assessmentId)->delete();
+        $assessment = Assessment::whereHas('classGroup.course', function ($q) use ($lecturerId) {
+            $q->where('lecturer_id', $lecturerId);
+        })->findOrFail($request->input('assessment_id'));
 
-        return redirect()->route('assessment')->with('success', 'Assessment deleted successfully');
+        $assessment->delete();
+
+        return redirect()->route('assessment')->with('success', 'Assessment deleted successfully.');
     }
 }

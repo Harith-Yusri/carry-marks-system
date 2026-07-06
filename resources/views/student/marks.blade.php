@@ -17,9 +17,9 @@
                     <h5 class="mb-1" style="color: #1e3a8a; font-weight: 700;">Choose Course</h5>
                     <p class="mb-0 text-secondary">Select a course to review the mark details and assessment summary.</p>
                 </div>
-                <form class="mt-2 mt-md-0" method="GET" action="#">
+                <form class="mt-2 mt-md-0" method="GET" action="{{ route('my.mark') }}">
                     <div class="input-group" style="width: 100%; min-width: 340px;">
-                        <input type="search" class="form-control" placeholder="Search course..." aria-label="Search course" style="border-radius: 999px 0 0 999px; border: 1px solid #dbeafe; padding: 10px 18px; background: #ffffff;">
+                        <input type="search" name="query" value="{{ $query }}" class="form-control" placeholder="Search course..." aria-label="Search course" style="border-radius: 999px 0 0 999px; border: 1px solid #dbeafe; padding: 10px 18px; background: #ffffff;">
                         <div class="input-group-append">
                             <button class="btn btn-primary" type="submit" style="border-radius: 0 999px 999px 0; padding: 5px 22px; font-weight: 600;">Search</button>
                         </div>
@@ -42,30 +42,20 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @forelse($courses as $index => $course)
                         <tr>
-                            <td>1</td>
-                            <td>ITT593</td>
-                            <td>Digital Forensics</td>
+                            <td>{{ $index + 1 }}</td>
+                            <td>{{ $course->code }}</td>
+                            <td>{{ $course->name }}</td>
                             <td>
-                                <a href="{{ route('marks.breakdown', 'ITT593') }}" class="btn btn-primary" style="border-radius: 999px; padding: 8px 24px; font-size: 14px;">See</a>
+                                <a href="{{ route('marks.breakdown', $course->code) }}" class="btn btn-primary" style="border-radius: 999px; padding: 8px 24px; font-size: 14px;">See</a>
                             </td>
                         </tr>
+                        @empty
                         <tr>
-                            <td>2</td>
-                            <td>ITT626</td>
-                            <td>Back-end Technology</td>
-                            <td>
-                                <a href="{{ route('marks.breakdown', 'ITT626') }}" class="btn btn-primary" style="border-radius: 999px; padding: 8px 24px; font-size: 14px;">See</a>
-                            </td>
+                            <td colspan="4" class="text-center text-muted">{{ $query !== '' ? 'No courses match your search.' : 'You are not enrolled in any courses.' }}</td>
                         </tr>
-                        <tr>
-                            <td>3</td>
-                            <td>ITT550</td>
-                            <td>Network Design and Management</td>
-                            <td>
-                                <a href="{{ route('marks.breakdown', 'ITT550') }}" class="btn btn-primary" style="border-radius: 999px; padding: 8px 24px; font-size: 14px;">See</a>
-                            </td>
-                        </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
